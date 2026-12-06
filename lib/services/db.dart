@@ -27,6 +27,10 @@ void _ensureSqliteLoaded() {
   }
 }
 
+/// Public wrapper so non-db services (the filter list loader) can install
+/// the same dynamic-library fallback before opening SQLite.
+void ensureSqliteLoaded() => _ensureSqliteLoaded();
+
 /// Out-of-process writer for the session/event stream.
 ///
 /// `digiwelld-store` owns the SQLite write lock once it is configured. The
