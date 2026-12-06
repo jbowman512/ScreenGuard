@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'package:screenguard/services/filter/filter_events.dart';
 import 'package:sqlite3/open.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -40,6 +41,14 @@ void ensureSqliteLoaded() => _ensureSqliteLoaded();
 /// DatabaseService writes locally exactly as before.
 abstract class StorageWriteSink {
   void recordEvent(String kind, {int? at, String? app, String? detail});
+
+  void recordFilterEvent(String kind,
+      {String? app,
+      String? domain,
+      String? rule,
+      String? matchedTerm,
+      String? title,
+      String? detail});
 
   int openSession({
     required String app,
@@ -172,10 +181,28 @@ class DatabaseService {
     db.execute('CREATE INDEX IF NOT EXISTS idx_events_at ON events(at);');
     db.execute(
         'CREATE INDEX IF NOT EXISTS idx_events_kind_at ON events(kind, at);');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS filter_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        app TEXT,
+        domain TEXT,
+        rule TEXT,
+        matched_term TEXT,
+        title TEXT,
+        detail TEXT,
+        prev_hash TEXT NOT NULL,
+        hash TEXT NOT NULL
+      );
+    ''');
+    db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_filter_events_at ON filter_events(at);');
     db.execute('CREATE INDEX IF NOT EXISTS idx_sessions_app ON sessions(app);');
     _migrateCorruptedAppNames();
     _purgeDesktopShellSessions();
     _pruneEvents(keepDays: eventRetentionDays);
+    _pruneFilterEvents();
   }
 
   /// Event kinds. Events are the *transition* stream (what changed and when),
@@ -212,6 +239,88 @@ class DatabaseService {
         [at ?? DateTime.now().millisecondsSinceEpoch, kind, app, detail],
       );
     } catch (_) {}
+  }
+
+  /// Append one hash-chained filter event. [kind] is one of:
+  /// block | list_check | tamper | decommission.
+  void recordFilterEvent(
+    String kind, {
+    String? app,
+    String? domain,
+    String? rule,
+    String? matchedTerm,
+    String? title,
+    String? detail,
+  }) {
+    final sink = writeSink;
+    if (sink != null) {
+      sink.recordFilterEvent(kind,
+          app: app,
+          domain: domain,
+          rule: rule,
+          matchedTerm: matchedTerm,
+          title: title,
+          detail: detail);
+      return;
+    }
+    try {
+      final at = DateTime.now().toUtc().toIso8601String();
+      final row = db
+          .select('SELECT id, hash FROM filter_events ORDER BY id DESC LIMIT 1');
+      final prevHash =
+          row.isEmpty ? FilterEventHasher.genesisHash : row.first['hash'] as String;
+      final id = db
+              .select('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM filter_events')
+              .first['n'] as int;
+      final hash = FilterEventHasher.compute(
+        prevHash: prevHash,
+        id: id,
+        at: at,
+        kind: kind,
+        app: app,
+        domain: domain,
+        rule: rule,
+        matchedTerm: matchedTerm,
+        title: title,
+        detail: detail,
+      );
+      db.execute(
+        'INSERT INTO filter_events '
+        '(at, kind, app, domain, rule, matched_term, title, detail, prev_hash, hash) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [at, kind, app, domain, rule, matchedTerm, title, detail, prevHash, hash],
+      );
+    } catch (_) {
+      // Best-effort like recordEvent: a lost diagnostic row must never break
+      // tracking. (A lost row breaks the chain, which is itself the signal.)
+    }
+  }
+
+  /// All chained rows, oldest first.
+  List<Map<String, Object?>> filterEvents() {
+    return db
+        .select('SELECT * FROM filter_events ORDER BY id ASC')
+        .map((r) => Map<String, Object?>.from(r))
+        .toList();
+  }
+
+  /// 90-day retention like `events`, except decommission rows are permanent.
+  void _pruneFilterEvents() {
+    final cutoff = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: 90))
+        .toIso8601String();
+    db.execute(
+        "DELETE FROM filter_events WHERE at < ? AND kind != 'decommission';",
+        [cutoff]);
+  }
+
+  bool isFilterEnabled() {
+    return getSetting('filter_enabled', defaultValue: '0') == '1';
+  }
+
+  void setFilterEnabled(bool enabled) {
+    setSetting('filter_enabled', enabled ? '1' : '0');
   }
 
   /// Most recent events, newest first. Read-only.

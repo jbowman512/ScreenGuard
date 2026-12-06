@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   sqlite3: ^2.4.0
+  crypto: ^3.0.3
   # Direct use: blocking AF_UNIX client for the native broker socket.
   ffi: ^2.1.0
   fl_chart: ^0.66.0
