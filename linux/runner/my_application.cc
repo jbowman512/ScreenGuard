@@ -38,7 +38,8 @@ static gboolean has_lockout_arg(char** args) {
   if (args == nullptr) return FALSE;
   for (int i = 0; args[i] != nullptr; i++) {
     if (g_str_has_prefix(args[i], "--times-up=") ||
-        g_str_has_prefix(args[i], "--focus-block=")) {
+        g_str_has_prefix(args[i], "--focus-block=") ||
+        g_str_has_prefix(args[i], "--site-blocked=")) {
       return TRUE;
     }
   }

@@ -9,6 +9,7 @@ import 'package:screenguard/services/theme_service.dart';
 import 'package:screenguard/screens/main_shell.dart';
 import 'package:screenguard/screens/times_up_screen.dart';
 import 'package:screenguard/screens/focus_block_screen.dart';
+import 'package:screenguard/screens/site_blocked_screen.dart';
 
 void main(List<String> args) {
   final crashReporter = CrashReporter();
@@ -38,11 +39,17 @@ void main(List<String> args) {
     String? timesUpApp;
     String? focusBlockApp;
     int? focusBlockPid;
+    String? siteBlockedLabel;
+    String? filterRule;
     for (final arg in args) {
       if (arg.startsWith('--times-up=')) {
         timesUpApp = arg.substring(11).trim();
       } else if (arg.startsWith('--focus-block=')) {
         focusBlockApp = arg.substring(14).trim();
+      } else if (arg.startsWith('--site-blocked=')) {
+        siteBlockedLabel = arg.substring(15).trim();
+      } else if (arg.startsWith('--filter-rule=')) {
+        filterRule = arg.substring(14).trim();
       } else if (arg.startsWith('--pid=')) {
         focusBlockPid = int.tryParse(arg.substring(6).trim());
       }
@@ -60,6 +67,8 @@ void main(List<String> args) {
           timesUpApp: timesUpApp,
           focusBlockApp: focusBlockApp,
           focusBlockPid: focusBlockPid,
+          siteBlockedLabel: siteBlockedLabel,
+          filterRule: filterRule,
           resolver: resolver,
         ),
       ),
@@ -77,6 +86,8 @@ class MyApp extends StatelessWidget {
   final String? timesUpApp;
   final String? focusBlockApp;
   final int? focusBlockPid;
+  final String? siteBlockedLabel;
+  final String? filterRule;
   final AppResolver resolver;
 
   const MyApp({
@@ -84,6 +95,8 @@ class MyApp extends StatelessWidget {
     this.timesUpApp,
     this.focusBlockApp,
     this.focusBlockPid,
+    this.siteBlockedLabel,
+    this.filterRule,
     required this.resolver,
   });
 
@@ -105,6 +118,11 @@ class MyApp extends StatelessWidget {
         app: focusBlockApp!,
         appName: meta.name,
         pid: focusBlockPid,
+      );
+    } else if (siteBlockedLabel != null && siteBlockedLabel!.isNotEmpty) {
+      homeWidget = SiteBlockedScreen(
+        label: siteBlockedLabel!,
+        rule: filterRule ?? 'filter',
       );
     }
 
