@@ -3001,30 +3001,32 @@ git commit -m "feat(filter): systemd watchdog keepalive (30s ping, WatchdogSec=9
 ### Task 11: List distribution (data repo + build fetch)
 
 **Files:**
-- Create: `lists/categories.json`, `lists/whitelist.txt`, `lists/domains.seed.txt` (copied from the private source project)
+- Create: `lists/categories.json`, `lists/whitelist.txt`, `lists/domains.seed.txt` (copied from the canonical lists source)
 - Modify: `.gitignore` (ignore `lists/*.db`)
 - Create: `tools/fetch_lists.sh`
 - Create: `tools/prepare_lists_repo.sh`
 - Modify: `packaging/nfpm.deb.yaml`, `packaging/nfpm.rpm.yaml` (ship `lists/`)
 
 **Interfaces:**
-- Consumes: the private source project's `proxy/lists/` artifacts (pornstars.db, domains.db, categories.json, whitelist.txt) — path `~/projects/digital-accountability/proxy/lists/` by default, overridable via `SOURCE_LISTS_DIR`.
+- Consumes: the canonical list artifacts (pornstars.db, domains.db, categories.json, whitelist.txt) from a source lists directory. The source path is passed explicitly via `SOURCE_LISTS_DIR` (no default — the owner points it at wherever the canonical lists live, so no upstream path is ever hardcoded into this repo).
 - Produces:
   - In-repo: `lists/categories.json`, `lists/whitelist.txt`, `lists/domains.seed.txt` (committed); `lists/pornstars.db`, `lists/domains.db` (gitignored, fetched).
   - `tools/fetch_lists.sh [DATA_REPO_RAW_BASE_URL]` — downloads the two .db files + `CHECKSUMS`, verifies SHA-256, places them in `lists/`. Exit non-zero on any mismatch.
-  - `tools/prepare_lists_repo.sh [OUT_DIR]` — assembles the `screenguard-lists` data-repo payload (two .db files + `CHECKSUMS`) from the private source. The owner creates the public GitHub repo and pushes this payload (one-time + on each list rebuild).
+  - `tools/prepare_lists_repo.sh [OUT_DIR] SOURCE_LISTS_DIR` — assembles the `screenguard-lists` data-repo payload (two .db files + `CHECKSUMS`) from the canonical lists source. The owner creates the public GitHub repo and pushes this payload (one-time + on each list rebuild).
   - Package: `lists/` → `/usr/share/screenguard/lists/`.
 
 - [ ] **Step 1: Copy the small curated files into the repo**
 
 ```bash
-SRC=~/projects/digital-accountability/proxy/lists
+# Set SRC to the directory holding the canonical list artifacts
+# (the four files that live next to the matching engine in the upstream project).
+SRC=<ABSOLUTE_PATH_TO_LISTS_DIR>
 cp "$SRC/categories.json" lists/categories.json
 cp "$SRC/whitelist.txt" lists/whitelist.txt
 cp "$SRC/domains.seed.txt" lists/domains.seed.txt
 ```
 
-(If `lists/` does not exist, `mkdir -p lists` first. If the source paths differ, locate the files in the private project — they are the four list artifacts next to `proxy/proxy.py`.)
+(If `lists/` does not exist, `mkdir -p lists` first. The engineer substitutes the real source path for `SRC`; it is deliberately not written into this repo.)
 
 - [ ] **Step 2: Gitignore the big binaries**
 
@@ -3086,14 +3088,16 @@ Create `tools/prepare_lists_repo.sh` (executable):
 
 ```bash
 #!/usr/bin/env bash
-# Assemble the screenguard-lists data-repo payload from the private source
-# project. The owner creates the public repo and pushes OUT_DIR's contents.
+# Assemble the screenguard-lists data-repo payload from the canonical lists
+# source. The owner creates the public repo and pushes OUT_DIR's contents.
 #
-# Usage: tools/prepare_lists_repo.sh [OUT_DIR] [SOURCE_LISTS_DIR]
+# Usage: tools/prepare_lists_repo.sh [OUT_DIR] SOURCE_LISTS_DIR
+#   SOURCE_LISTS_DIR is required: the directory holding pornstars.db and
+#   domains.db. No default — no upstream path is hardcoded into this repo.
 set -euo pipefail
 
 OUT="${1:-/tmp/screenguard-lists}"
-SRC="${2:-$HOME/projects/digital-accountability/proxy/lists}"
+SRC="${2:?usage: prepare_lists_repo.sh [OUT_DIR] SOURCE_LISTS_DIR}"
 
 mkdir -p "$OUT"
 cp "$SRC/pornstars.db" "$OUT/pornstars.db"
@@ -3214,13 +3218,14 @@ tools/fetch_lists.sh
 
 - [ ] **Step 3: Verify the README renders and no private references leaked**
 
-Run:
+Run (substitute the actual upstream project name for `UPSTREAM_NAME` — it is deliberately not written into this repo):
 
 ```bash
-grep -ri "digital-accountability" README.md docs/superpowers/ || echo "clean"
+UPSTREAM_NAME=<UPSTREAM_PROJECT_NAME>
+grep -ri "$UPSTREAM_NAME" README.md || echo "clean"
 ```
 
-Expected: `clean`.
+Expected: `clean`. (The spec and this plan are internal working docs under `docs/superpowers/`; the public-facing surface is `README.md`.)
 
 - [ ] **Step 4: Run the full suite one last time**
 
