@@ -339,6 +339,15 @@ class ScreenGuardDispatch {
             app: _ns(args['app']),
             detail: _ns(args['detail']));
         return null;
+      case 'recordFilterEvent':
+        db.recordFilterEvent(_rs(args, 'kind'),
+            app: _ns(args['app']),
+            domain: _ns(args['domain']),
+            rule: _ns(args['rule']),
+            matchedTerm: _ns(args['matchedTerm']),
+            title: _ns(args['title']),
+            detail: _ns(args['detail']));
+        return null;
       case 'openSession':
         return db.openSession(
             app: _rs(args, 'app'),

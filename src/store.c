@@ -96,6 +96,8 @@ static sqlite3 *g_db = NULL;
 static int scalar_ll(const char *sql, const long long *params, int nparams,
                      long long *out);
 
+static void sha256_hex(const unsigned char *in, size_t n, char out[65]);
+
 /* ------------------------------------------------------------------ utils */
 
 static long long wall_ms(void) {
@@ -857,9 +859,23 @@ static int ensure_schema(void) {
         "  app TEXT,"
         "  detail TEXT"
         ");"
+        "CREATE TABLE IF NOT EXISTS filter_events ("
+        "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "  at TEXT NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  app TEXT,"
+        "  domain TEXT,"
+        "  rule TEXT,"
+        "  matched_term TEXT,"
+        "  title TEXT,"
+        "  detail TEXT,"
+        "  prev_hash TEXT NOT NULL,"
+        "  hash TEXT NOT NULL"
+        ");"
         "CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at);"
         "CREATE INDEX IF NOT EXISTS idx_events_at ON events(at);"
         "CREATE INDEX IF NOT EXISTS idx_events_kind_at ON events(kind, at);"
+        "CREATE INDEX IF NOT EXISTS idx_filter_events_at ON filter_events(at);"
         "CREATE INDEX IF NOT EXISTS idx_sessions_app ON sessions(app);") != 0)
         return -1;
 
@@ -1033,6 +1049,95 @@ static int storage_record_event(int fd, const jobject *a) {
         sqlite3_finalize(st);
     }
     /* DatabaseService swallows every insert failure here. */
+    reply(fd, "ok null");
+    return 0;
+}
+
+/* Hash-chained filter event. Payload format MUST match Dart's
+ * FilterEventHasher.compute exactly (see sha256_hex note). */
+static int storage_record_filter_event(int fd, const jobject *a) {
+    char kind[MAX_STRING];
+    if (json_get_str(a, "kind", kind, sizeof kind) != 0)
+        return miss(fd, "kind");
+
+    char app[MAX_STRING], domain[MAX_STRING], rule[MAX_STRING];
+    char matched[MAX_STRING], title[MAX_STRING], detail[MAX_STRING];
+    (void)json_get_str(a, "app", app, sizeof app);
+    (void)json_get_str(a, "domain", domain, sizeof domain);
+    (void)json_get_str(a, "rule", rule, sizeof rule);
+    (void)json_get_str(a, "matchedTerm", matched, sizeof matched);
+    (void)json_get_str(a, "title", title, sizeof title);
+    (void)json_get_str(a, "detail", detail, sizeof detail);
+    int has_app = json_get_str(a, "app", app, sizeof app) == 0;
+    int has_domain = json_get_str(a, "domain", domain, sizeof domain) == 0;
+    int has_rule = json_get_str(a, "rule", rule, sizeof rule) == 0;
+    int has_matched = json_get_str(a, "matchedTerm", matched, sizeof matched) == 0;
+    int has_title = json_get_str(a, "title", title, sizeof title) == 0;
+    int has_detail = json_get_str(a, "detail", detail, sizeof detail) == 0;
+
+    char at[40];
+    time_t t = time(NULL);
+    struct tm tmv;
+    gmtime_r(&t, &tmv);
+    strftime(at, sizeof at, "%Y-%m-%dT%H:%M:%SZ", &tmv);
+
+    char prev[65];
+    {
+        sqlite3_stmt *st = NULL;
+        if (db_prepare("SELECT hash FROM filter_events ORDER BY id DESC LIMIT 1",
+                       &st) == 0 && sqlite3_step(st) == SQLITE_ROW)
+            snprintf(prev, sizeof prev, "%s",
+                     (const char *)sqlite3_column_text(st, 0));
+        else
+            snprintf(prev, sizeof prev,
+                     "0000000000000000000000000000000000000000000000000000000000000000");
+        if (st) sqlite3_finalize(st);
+    }
+
+    long long id = 0;
+    {
+        sqlite3_stmt *st = NULL;
+        if (db_prepare("SELECT COALESCE(MAX(id), 0) + 1 FROM filter_events",
+                       &st) == 0 && sqlite3_step(st) == SQLITE_ROW)
+            id = sqlite3_column_int64(st, 0);
+        if (st) sqlite3_finalize(st);
+    }
+
+    char hash[65];
+    {
+        /* Worst case: 64 (prev) + 20 (id) + 20 (at) + 6*1023 (fields)
+         * + 9 separators + NUL = 6252. 8192 leaves headroom so the
+         * hash is never computed over a truncated payload. */
+        char payload[8192];
+        snprintf(payload, sizeof payload,
+                 "%s|%lld|%s|%s|%s|%s|%s|%s|%s|%s",
+                 prev, id, at, kind,
+                 has_app ? app : "",
+                 has_domain ? domain : "",
+                 has_rule ? rule : "",
+                 has_matched ? matched : "",
+                 has_title ? title : "",
+                 has_detail ? detail : "");
+        sha256_hex((const unsigned char *)payload, strlen(payload), hash);
+    }
+
+    sqlite3_stmt *st = NULL;
+    if (db_prepare("INSERT INTO filter_events "
+                   "(at, kind, app, domain, rule, matched_term, title, detail, "
+                   " prev_hash, hash) VALUES (?,?,?,?,?,?,?,?,?,?)", &st) == 0) {
+        sqlite3_bind_text(st, 1, at, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(st, 2, kind, -1, SQLITE_TRANSIENT);
+        bind_text_or_null(st, 3, a, "app");
+        bind_text_or_null(st, 4, a, "domain");
+        bind_text_or_null(st, 5, a, "rule");
+        bind_text_or_null(st, 6, a, "matchedTerm");
+        bind_text_or_null(st, 7, a, "title");
+        bind_text_or_null(st, 8, a, "detail");
+        sqlite3_bind_text(st, 9, prev, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(st, 10, hash, -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(st) == SQLITE_DONE) g_writes++;
+        sqlite3_finalize(st);
+    }
     reply(fd, "ok null");
     return 0;
 }
@@ -1362,6 +1467,8 @@ static void serve_storage(int fd, const char *method, const char *payload) {
 
     if (!strcmp(method, "recordEvent")) {
         storage_record_event(fd, &args);
+    } else if (!strcmp(method, "recordFilterEvent")) {
+        storage_record_filter_event(fd, &args);
     } else if (!strcmp(method, "openSession")) {
         storage_open_session(fd, &args);
     } else if (!strcmp(method, "closeSession")) {
@@ -1459,6 +1566,115 @@ static void handle_client(int client) {
     } else {
         reply(client, "err unknown-domain");
     }
+}
+
+/* ------------------------------------------------------------------ sha256
+ * Compact SHA-256, no dependencies. Used only for the filter_events chain.
+ * Output is 64 lowercase hex chars. MUST stay byte-identical to Dart's
+ * FilterEventHasher.compute (same field order, '|' separator,
+ * empty-string-for-null) or tamper evidence silently breaks.
+ */
+typedef struct {
+    uint32_t h[8];
+    uint64_t bitlen;
+    unsigned char buf[64];
+    size_t buflen;
+} sha256_ctx;
+
+static uint32_t rotr32(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+
+static void sha256_transform(sha256_ctx *c, const unsigned char *p) {
+    static const uint32_t K[64] = {
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,
+        0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,
+        0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,
+        0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,
+        0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,
+        0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,
+        0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,
+        0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,
+        0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+    uint32_t w[64], v[8];
+    int i;
+    for (i = 0; i < 16; i++)
+        w[i] = (uint32_t)p[i * 4] << 24 | (uint32_t)p[i * 4 + 1] << 16 |
+               (uint32_t)p[i * 4 + 2] << 8 | (uint32_t)p[i * 4 + 3];
+    for (; i < 64; i++) {
+        uint32_t s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    for (i = 0; i < 8; i++) v[i] = c->h[i];
+    for (i = 0; i < 64; i++) {
+        uint32_t S1 = rotr32(v[4], 6) ^ rotr32(v[4], 11) ^ rotr32(v[4], 25);
+        uint32_t ch = (v[4] & v[5]) ^ (~v[4] & v[6]);
+        uint32_t t1 = v[7] + S1 + ch + K[i] + w[i];
+        uint32_t S0 = rotr32(v[0], 2) ^ rotr32(v[0], 13) ^ rotr32(v[0], 22);
+        uint32_t maj = (v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]);
+        uint32_t t2 = S0 + maj;
+        v[7] = v[6]; v[6] = v[5]; v[5] = v[4]; v[4] = v[3] + t1;
+        v[3] = v[2]; v[2] = v[1]; v[1] = v[0]; v[0] = t1 + t2;
+    }
+    for (i = 0; i < 8; i++) c->h[i] += v[i];
+}
+
+static void sha256_ctx_init(sha256_ctx *c) {
+    c->h[0] = 0x6a09e667; c->h[1] = 0xbb67ae85; c->h[2] = 0x3c6ef372;
+    c->h[3] = 0xa54ff53a; c->h[4] = 0x510e527f; c->h[5] = 0x9b05688c;
+    c->h[6] = 0x1f83d9ab; c->h[7] = 0x5be0cd19;
+    c->bitlen = 0;
+    c->buflen = 0;
+}
+
+static void sha256_ctx_update(sha256_ctx *c, const unsigned char *p, size_t n) {
+    c->bitlen += (uint64_t)n * 8;
+    while (n > 0) {
+        size_t take = 64 - c->buflen;
+        if (take > n) take = n;
+        memcpy(c->buf + c->buflen, p, take);
+        c->buflen += take;
+        p += take;
+        n -= take;
+        if (c->buflen == 64) {
+            sha256_transform(c, c->buf);
+            c->buflen = 0;
+        }
+    }
+}
+
+static void sha256_ctx_final(sha256_ctx *c, unsigned char out[32]) {
+    uint64_t bits = c->bitlen;
+    unsigned char pad = 0x80;
+    sha256_ctx_update(c, &pad, 1);
+    unsigned char z = 0;
+    while (c->buflen != 56) sha256_ctx_update(c, &z, 1);
+    unsigned char lenb[8];
+    int i;
+    for (i = 0; i < 8; i++) lenb[i] = (unsigned char)(bits >> (56 - i * 8));
+    sha256_ctx_update(c, lenb, 8);
+    for (i = 0; i < 8; i++) {
+        out[i * 4] = (unsigned char)(c->h[i] >> 24);
+        out[i * 4 + 1] = (unsigned char)(c->h[i] >> 16);
+        out[i * 4 + 2] = (unsigned char)(c->h[i] >> 8);
+        out[i * 4 + 3] = (unsigned char)(c->h[i]);
+    }
+}
+
+static void sha256_hex(const unsigned char *in, size_t n, char out[65]) {
+    sha256_ctx c;
+    unsigned char d[32];
+    static const char hexd[] = "0123456789abcdef";
+    int i;
+    sha256_ctx_init(&c);
+    sha256_ctx_update(&c, in, n);
+    sha256_ctx_final(&c, d);
+    for (i = 0; i < 32; i++) {
+        out[i * 2] = hexd[d[i] >> 4];
+        out[i * 2 + 1] = hexd[d[i] & 15];
+    }
+    out[64] = 0;
 }
 
 /* ---------------------------------------------------------------------- main */
