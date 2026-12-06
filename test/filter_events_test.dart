@@ -60,6 +60,54 @@ void main() {
     expect(verifyChain(rows), isNotNull);
   });
 
+  test('pruned head (non-genesis prev_hash) still verifies', () {
+    db.recordFilterEvent('block', app: 'firefox', rule: 'domain_block');
+    db.recordFilterEvent('block', app: 'chromium', rule: 'pornstar_exact');
+    db.recordFilterEvent('decommission');
+    final rows = db.filterEvents();
+    // Simulate a prior prune: the head row's prev_hash no longer points at
+    // genesis, and the whole chain is recomputed from that anchor so every
+    // row is internally consistent but not genesis-rooted.
+    final anchor = 'a' * 64;
+    rows[0]['prev_hash'] = anchor;
+    for (var i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final prevHash = i == 0 ? anchor : rows[i - 1]['hash'] as String;
+      r['prev_hash'] = prevHash;
+      r['hash'] = FilterEventHasher.compute(
+        prevHash: prevHash,
+        id: r['id'] as int,
+        at: r['at'] as String,
+        kind: r['kind'] as String,
+        app: r['app'] as String?,
+        domain: r['domain'] as String?,
+        rule: r['rule'] as String?,
+        matchedTerm: r['matched_term'] as String?,
+        title: r['title'] as String?,
+        detail: r['detail'] as String?,
+      );
+    }
+    expect(verifyChain(rows), isNull);
+  });
+
+  test('pruned head (oldest row deleted) still verifies', () {
+    db.recordFilterEvent('block', app: 'firefox', rule: 'domain_block');
+    db.recordFilterEvent('block', app: 'chromium', rule: 'pornstar_exact');
+    db.recordFilterEvent('decommission');
+    // A 90-day prune drops the oldest non-decommission rows; the surviving
+    // head's prev_hash points at a deleted row, not genesis.
+    final rows = db.filterEvents()..removeAt(0);
+    expect(verifyChain(rows), isNull);
+  });
+
+  test('tampered head row is detected', () {
+    db.recordFilterEvent('block', app: 'firefox', rule: 'domain_block');
+    db.recordFilterEvent('block', app: 'chromium', rule: 'pornstar_exact');
+    final rows = db.filterEvents();
+    rows[0]['app'] = 'tampered'; // edit without recomputing the hash
+    expect(verifyChain(rows), rows[0]['id']);
+  });
+
   test('filter_enabled setting defaults off', () {
     expect(db.isFilterEnabled(), isFalse);
     db.setFilterEnabled(true);

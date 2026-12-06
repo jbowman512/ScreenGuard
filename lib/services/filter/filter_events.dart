@@ -44,17 +44,22 @@ class FilterEventHasher {
 }
 
 /// Returns the id of the first broken row, or null when the chain is intact.
+///
+/// Anchors at the oldest retained row: the first row's hash is checked
+/// against its own stored `prev_hash`, which may point to a pruned row, so a
+/// chain that has been pruned at the head still verifies.
 int? verifyChain(List<Map<String, Object?>> rows) {
-  var prev = FilterEventHasher.genesisHash;
-  for (final row in rows) {
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
     final id = row['id'] as int;
     final at = row['at'] as String;
     final kind = row['kind'] as String;
-    final rowPrev = row['prev_hash'] as String;
     final hash = row['hash'] as String;
-    if (rowPrev != prev) return id;
+    final prevHash =
+        i == 0 ? row['prev_hash'] as String : rows[i - 1]['hash'] as String;
+    if (i > 0 && row['prev_hash'] != prevHash) return id;
     final expected = FilterEventHasher.compute(
-      prevHash: prev,
+      prevHash: prevHash,
       id: id,
       at: at,
       kind: kind,
@@ -66,7 +71,6 @@ int? verifyChain(List<Map<String, Object?>> rows) {
       detail: row['detail'] as String?,
     );
     if (expected != hash) return id;
-    prev = hash;
   }
   return null;
 }
