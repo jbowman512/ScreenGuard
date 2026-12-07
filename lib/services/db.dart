@@ -323,6 +323,14 @@ class DatabaseService {
     setSetting('filter_enabled', enabled ? '1' : '0');
   }
 
+  /// The legitimate removal path: disable the filter and append the
+  /// permanent decommission row. Quiet-stopping the daemon does none of
+  /// this — the gap in the chain is the tell.
+  void decommissionFilter() {
+    setFilterEnabled(false);
+    recordFilterEvent('decommission', detail: 'filter decommissioned by user');
+  }
+
   /// Most recent events, newest first. Read-only.
   List<Map<String, dynamic>> recentEvents({int limit = 200}) {
     final bounded = limit <= 0 ? 1 : (limit > 2000 ? 2000 : limit);

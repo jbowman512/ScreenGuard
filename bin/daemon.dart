@@ -5,6 +5,7 @@ import 'package:screenguard/api/screenguard_api.dart';
 import 'package:screenguard/api/transport.dart';
 import 'package:screenguard/services/db.dart';
 import 'package:screenguard/services/app_resolver.dart';
+import 'package:screenguard/services/filter/filter_service.dart';
 import 'package:screenguard/services/session_backend.dart';
 import 'package:screenguard/services/store_backend.dart';
 import 'package:screenguard/services/tracker.dart';
@@ -63,6 +64,12 @@ void main() async {
 
     final resolver = AppResolver();
     resolver.init();
+
+    final filterService = FilterService(db: db, resolver: resolver);
+    filterService.init();
+    stderr.writeln('[screenguard-daemon] content filter: '
+        '${filterService.loadError ?? 'lists loaded'}');
+
     // The broker sets SCREENGUARD_SESSION_SOCKET when it supervises the C
     // session worker. Without it the tracker uses the local Dart journal, so
     // an older install keeps working unchanged.
@@ -74,12 +81,14 @@ void main() async {
       db: db,
       resolver: resolver,
       sessionMemory: sessionMemory,
+      filter: filterService,
     );
 
     // The broker's backend. The broker owns the world-facing socket, the uid
     // check, the routing table and the storage lock; this server only answers
     // on the private path inside the runtime directory.
-    final api = ScreenGuardApi.forDaemon(db: db, tracker: tracker);
+    final api =
+        ScreenGuardApi.forDaemon(db: db, tracker: tracker, filter: filterService);
     final server = DaemonServer(dispatch: api.dispatch!);
 
     // Start periodic update checks (once per day, ~5 KB network)

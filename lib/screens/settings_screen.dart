@@ -82,7 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedIndex = widget.initialTabIndex.clamp(0, 4);
+    _selectedIndex = widget.initialTabIndex.clamp(0, 5);
     _loadSettings();
   }
 
@@ -220,6 +220,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 selectedIcon: Icon(Icons.storage),
                 label: Text('Data'),
               ),
+              const NavigationRailDestination(
+                icon: Icon(Icons.gps_off_outlined),
+                selectedIcon: Icon(Icons.gps_off),
+                label: Text('Filter'),
+              ),
             ],
           ),
           const VerticalDivider(thickness: 1, width: 1),
@@ -232,6 +237,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _buildDaemonTab(),
                 _buildUpdatesTab(),
                 _buildDataTab(),
+                _buildFilterTab(),
               ],
             ),
           ),
@@ -2419,6 +2425,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // TAB 6: Filter
+  // ────────────────────────────────────────────────────────────────────────────
+
+  Widget _buildFilterTab() {
+    final api = widget.api;
+    final enabled = api.policy.isFilterEnabled();
+    final status = api.policy.getFilterStatus();
+    final loaded = status['loaded'] as bool? ?? false;
+    final checksumsOk = status['checksumsOk'] as bool? ?? false;
+    final chainOk = status['chainOk'] as bool? ?? true;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 850),
+        child: ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          children: [
+            _sectionCard(
+              padding: const EdgeInsets.all(20),
+              children: [
+                _sectionHeader('Content Filter'),
+                SwitchListTile(
+                  secondary: const Icon(Icons.gps_off_outlined),
+                  title: const Text('Enable content filter',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text(
+                      'Blocks known-bad domains and explicit search terms in browsers.'),
+                  value: enabled,
+                  onChanged: (v) {
+                    api.policy.setFilterEnabled(v);
+                    setState(() {});
+                  },
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _sectionCard(
+              padding: const EdgeInsets.all(20),
+              children: [
+                _sectionHeader('List Status'),
+                if (!loaded)
+                  Text(
+                      'Lists not loaded: ${status['loadError'] ?? 'daemon not running'}',
+                      style: const TextStyle(color: Colors.orange))
+                else ...[
+                  Text('Pornstar names: ${status['pornstarCount']}'),
+                  Text('Blocked domains: ${status['domainCount']}'),
+                  if (status['builtAt'] != null)
+                    Text('Built: ${status['builtAt']}'),
+                  Text(checksumsOk ? 'Integrity: OK' : 'Integrity: FAILED',
+                      style: TextStyle(
+                          color: checksumsOk ? Colors.green : Colors.red)),
+                  Text(
+                      chainOk
+                          ? 'History chain: intact'
+                          : 'History chain: BROKEN',
+                      style: TextStyle(
+                          color: chainOk ? Colors.green : Colors.red)),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            _sectionCard(
+              padding: const EdgeInsets.all(20),
+              children: [
+                _sectionHeader('Danger Zone'),
+                const Text(
+                    'Decommissioning disables the filter and writes a permanent record to the local history.'),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red.shade700,
+                      foregroundColor: Colors.white),
+                  onPressed: () => _confirmDecommission(api),
+                  child: const Text('Decommission Filter'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDecommission(ScreenGuardApi api) async {
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Decommission Content Filter?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+                'This disables filtering on this machine and is recorded permanently in the local history.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              decoration: const InputDecoration(
+                  hintText: 'Type DECOMMISSION to confirm'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(
+                ctx, controller.text.trim() == 'DECOMMISSION'),
+            child: const Text('Decommission'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      api.policy.decommissionFilter();
+      setState(() {});
+    }
   }
 
   // ────────────────────────────────────────────────────────────────────────────

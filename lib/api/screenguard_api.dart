@@ -1,4 +1,5 @@
 import 'package:screenguard/services/db.dart';
+import 'package:screenguard/services/filter/filter_service.dart';
 import 'package:screenguard/services/tracker.dart';
 
 import 'dispatch.dart';
@@ -95,8 +96,10 @@ class ScreenGuardApi {
   factory ScreenGuardApi.forDaemon({
     required DatabaseService db,
     required Tracker tracker,
+    FilterService? filter,
   }) {
-    final dispatch = ScreenGuardDispatch(db: db, tracker: tracker);
+    final dispatch =
+        ScreenGuardDispatch(db: db, tracker: tracker, filter: filter);
     final Transport t = InProcessTransport(dispatch);
     return ScreenGuardApi._(
       usage: UsageApi(t),
