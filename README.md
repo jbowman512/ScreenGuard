@@ -194,11 +194,6 @@ nfpm package -f packaging/nfpm.rpm.yaml -t dist/screenguard-1.1.2-1.x86_64.rpm
 
 **Shipped: Content Filter.** Explicit-content blocking is implemented and documented in [docs/content-filter.md](docs/content-filter.md). It is disabled by default — enable it in Settings → Filter.
 
-Next for this fork:
-
-- **Browser companion extension** — read real tab URLs (not just window titles) for higher-fidelity detection.
-- **List updates & distribution** — a public `screenguard-lists` data repo with checksummed blocklist updates.
-
 The upstream project's own roadmap (UI refresh, C daemon port, and more) continues in the [upstream repository](https://github.com/adityakrishnan005-a11y/ScreenGuard).
 
 ---
