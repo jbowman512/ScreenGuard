@@ -34,6 +34,7 @@ class FilterService {
   final Map<String, String> _checksums = {};
   int _lastVerifyMs = 0;
   bool _chainOk = true;
+  bool _integrityOk = true;
   static const int _verifyIntervalMs = 2 * 60 * 60 * 1000; // 2h
 
   /// Browser app ids. Matched through the resolver's alias map, so
@@ -193,6 +194,7 @@ class FilterService {
       final file = File(path);
       final actual = file.existsSync() ? _sha256File(path) : '<missing>';
       if (actual != expected) {
+        _integrityOk = false;
         db.recordFilterEvent('tamper', detail: 'checksum mismatch: $name');
         return; // one tamper row per verify pass is enough
       }
@@ -208,8 +210,9 @@ class FilterService {
       'pornstarCount': state?.pornstarSet.length ?? 0,
       'domainCount': state?.domainSet.length ?? 0,
       'builtAt': state == null ? null : _metaBuiltAt(),
-      'checksumsOk':
-          state != null && _checksums.values.every((v) => v.isNotEmpty),
+      'checksumsOk': state != null &&
+          _integrityOk &&
+          _checksums.values.every((v) => v.isNotEmpty),
       'chainOk': _chainOk,
     };
   }

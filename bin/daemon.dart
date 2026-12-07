@@ -66,7 +66,13 @@ void main() async {
     resolver.init();
 
     final filterService = FilterService(db: db, resolver: resolver);
-    filterService.init();
+    try {
+      filterService.init();
+    } catch (e, st) {
+      stderr.writeln('[screenguard-daemon] content filter init failed, '
+          'continuing without filter: $e');
+      stderr.writeln(st);
+    }
     stderr.writeln('[screenguard-daemon] content filter: '
         '${filterService.loadError ?? 'lists loaded'}');
 

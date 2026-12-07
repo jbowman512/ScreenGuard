@@ -123,6 +123,25 @@ void main() {
         isTrue);
   });
 
+  test('init with malformed lists dir does not throw; filter disabled', () {
+    final badDir = Directory('${tmp.path}/badlists')..createSync();
+    File('${badDir.path}/categories.json').writeAsStringSync('not valid json');
+    final bad = FilterService(
+        db: db, resolver: AppResolver(), listsDir: badDir.path);
+    expect(() => bad.init(), returnsNormally);
+    expect(bad.loadError, isNotNull);
+    expect(bad.status()['loaded'], isFalse);
+    expect(bad.evaluate('firefox', 'x'), isNull);
+  });
+
+  test('verifyIntegrity mismatch flips status checksumsOk to false', () {
+    expect(svc.status()['checksumsOk'], isTrue);
+    File('${tmp.path}/lists/whitelist.txt')
+        .writeAsStringSync('nakedeye\ntampered\n');
+    svc.verifyIntegrity();
+    expect(svc.status()['checksumsOk'], isFalse);
+  });
+
   test('missing lists dir: loadError set, evaluate null, loaded=false', () {
     final bad = FilterService(
         db: db,

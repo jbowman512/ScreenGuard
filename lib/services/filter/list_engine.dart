@@ -148,17 +148,24 @@ class FilterState {
     if (!catsPath.existsSync()) {
       throw FilterLoadException('missing list file: ${catsPath.path}');
     }
-    final categoriesRaw =
-        jsonDecode(catsPath.readAsStringSync()) as Map<String, dynamic>;
-    const required = {'EXPLICIT', 'NUDITY', 'PERSON', 'SEXUAL_INTENT'};
-    final missing = required.difference(categoriesRaw.keys.toSet());
-    if (missing.isNotEmpty) {
-      throw FilterLoadException('categories.json missing keys: $missing');
+    late final Map<String, Set<String>> categories;
+    try {
+      final categoriesRaw =
+          jsonDecode(catsPath.readAsStringSync()) as Map<String, dynamic>;
+      const required = {'EXPLICIT', 'NUDITY', 'PERSON', 'SEXUAL_INTENT'};
+      final missing = required.difference(categoriesRaw.keys.toSet());
+      if (missing.isNotEmpty) {
+        throw FilterLoadException('categories.json missing keys: $missing');
+      }
+      categories = <String, Set<String>>{
+        for (final e in categoriesRaw.entries)
+          e.key: (e.value as List).map((d) => d as String).toSet(),
+      };
+    } on FilterLoadException {
+      rethrow;
+    } catch (e) {
+      throw FilterLoadException('malformed categories.json: $e');
     }
-    final categories = <String, Set<String>>{
-      for (final e in categoriesRaw.entries)
-        e.key: (e.value as List).map((d) => d as String).toSet(),
-    };
     final wlPath = File('$listsDir/whitelist.txt');
     final whitelist = wlPath.existsSync()
         ? wlPath

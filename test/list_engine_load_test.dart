@@ -103,4 +103,30 @@ void main() {
     final s = FilterState.load(listsDir: tmp.path);
     expect(s.whitelist, isEmpty);
   });
+
+  test('invalid json in categories.json raises FilterLoadException', () {
+    // Dbs exist so the only possible failure is the categories parse.
+    writeLists();
+    File('${tmp.path}/categories.json').writeAsStringSync('not valid json');
+    expect(() => FilterState.load(listsDir: tmp.path),
+        throwsA(isA<FilterLoadException>()));
+  });
+
+  test('non-list category value raises FilterLoadException', () {
+    writeLists();
+    File('${tmp.path}/categories.json').writeAsStringSync(
+        '{"EXPLICIT":"not-a-list","NUDITY":["naked"],'
+        '"PERSON":["girl"],"SEXUAL_INTENT":["sexy"]}');
+    expect(() => FilterState.load(listsDir: tmp.path),
+        throwsA(isA<FilterLoadException>()));
+  });
+
+  test('non-string category entry raises FilterLoadException', () {
+    writeLists();
+    File('${tmp.path}/categories.json').writeAsStringSync(
+        '{"EXPLICIT":[123],"NUDITY":["naked"],'
+        '"PERSON":["girl"],"SEXUAL_INTENT":["sexy"]}');
+    expect(() => FilterState.load(listsDir: tmp.path),
+        throwsA(isA<FilterLoadException>()));
+  });
 }
