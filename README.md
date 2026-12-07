@@ -101,12 +101,32 @@ In the spirit of open-source transparency and clear attribution, here is the exa
 
 ---
 
-### 5. Settings & Controls
+### 5. Content Filter (Explicit-Content Blocking)
+
+* **Local, per-machine filtering** — blocks visits to known-bad domains and explicit search terms directly on your machine. No DNS server, no forward proxy, no always-on box: each install is self-contained.
+* **Two bundled blocklists** — a pornstar-name list (exact + fuzzy match, so "riley re id" / "rilei reid" / "riley-reid" all match) and a known-bad-domain list, plus tunable category word-sets and a whitelist.
+* **Kiosk block screen** — when a match is detected in a browser window, the window is minimized and a full-screen "Site Blocked" overlay is shown (no "add time" escape hatch). Navigate away and it stops returning.
+* **Tamper-evident history** — every block, integrity check, and decommission is written to a hash-chained log. Deleting or rewriting history breaks the chain; list files are checksum-verified at startup and every 2 hours.
+* **Deliberate decommission** — the Settings → Filter danger zone disables the filter only through a typed-confirmation flow that writes a permanent record to the local history.
+* **Disabled by default** — turn it on in Settings → Filter.
+
+> Detection works from browser window titles (the only signal available on
+> Wayland/X11 without a browser extension): search queries are read from
+> search-engine title formats, domains when the title carries one, and
+> category words from page titles. A browser companion extension (real tab
+> URLs) is planned as a fidelity upgrade.
+
+*Full details: [docs/content-filter.md](docs/content-filter.md).*
+
+---
+
+### 6. Settings & Controls
 * **General**: Theme mode, desktop notifications, sound effects, custom audio, and alert events.
 * **Limits & Pomodoro**: Pomodoro cycles, break duration, strict auto-close, and blocked-app handling.
 * **Diagnostics**: Daemon status and opt-out anonymous diagnostics.
 * **Updates**: Stable/beta channel, check frequency, and in-app update status.
 * **Data**: Local database size/session count, date-range deletion, specific-date deletion, and clear-all.
+* **Filter**: Content Filter enable toggle, list status (counts, integrity), and the decommission danger zone.
 
 > Window transparency in the screenshots below is done by the **Blur My Shell** GNOME extension, not by ScreenGuard.
 
@@ -141,7 +161,7 @@ In the spirit of open-source transparency and clear attribution, here is the exa
 
 ---
 
-### 6. 100% Private & Local Storage
+### 7. 100% Private & Local Storage
 * Session logs are stored locally in SQLite (`~/.local/share/screenguard/usage.db`) in WAL journal mode.
 * Your screen-time data never leaves your computer. No cloud accounts and no third-party tracking.
 * Anonymous diagnostics are **opt-out**: crash traces and a once-daily active-install ping (random install ID, version, distro/desktop only). Disable them in **Settings → Diagnostics → Send Anonymous Diagnostics**.
@@ -274,7 +294,13 @@ flutter build linux --release
 # 3. Compile the background tracking daemon
 dart compile exe bin/daemon.dart -o build/linux/x64/release/bundle/screenguard-daemon
 
-# 4. (Optional) Create .deb and .rpm packages
+# 4. (Optional) Compile the small C helpers
+cc -O2 -Wall -Wextra -std=c99 -o build/linux/x64/release/bundle/screenguard-sd-notify src/sd_notify.c
+
+# 5. (Optional) Fetch the Content Filter list binaries (public data repo)
+tools/fetch_lists.sh
+
+# 6. (Optional) Create .deb and .rpm packages
 nfpm package -f packaging/nfpm.deb.yaml -t dist/screenguard_1.1.2_amd64.deb
 nfpm package -f packaging/nfpm.rpm.yaml -t dist/screenguard-1.1.2-1.x86_64.rpm
 ```
@@ -298,6 +324,8 @@ This is a multi-year effort, and each app gets its own repository the moment it'
 ---
 
 ## Roadmap & Future Enhancements
+
+**Shipped: Content Filter.** Explicit-content blocking is implemented and documented in [docs/content-filter.md](docs/content-filter.md). It is disabled by default — enable it in Settings → Filter.
 
 The next two milestones are focused on depth rather than breadth:
 
