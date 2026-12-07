@@ -40,6 +40,8 @@ contents:
     dst: /usr/bin/screenguard-watchdog
   - src: build/linux/x64/release/bundle/screenguard-notify
     dst: /usr/bin/screenguard-notify
+  - src: build/linux/x64/release/bundle/screenguard-sd-notify
+    dst: /usr/bin/screenguard-sd-notify
   - src: build/linux/x64/release/bundle/screenguard-killer
     dst: /usr/bin/screenguard-killer
   - src: build/linux/x64/release/bundle/screenguard-broker

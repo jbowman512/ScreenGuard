@@ -109,6 +109,35 @@ void main() async {
     crashReporter.writeHeartbeat(); // Write initial heartbeat immediately
     crashReporter.maybeSendDailyActivePing(); // Daily active user ping if not yet recorded today
 
+    // systemd watchdog keepalive: ping every 30s so WatchdogSec=90 in the
+    // unit file restarts a wedged/killed daemon. No-op outside systemd.
+    Timer.periodic(const Duration(seconds: 30), (_) {
+      final notifySocket = Platform.environment['NOTIFY_SOCKET'];
+      if (notifySocket == null || notifySocket.isEmpty) return;
+      try {
+        final homeDir = home ?? '';
+        final candidates = [
+          // Adjacent to currently running executable
+          '${File(Platform.resolvedExecutable).parent.path}/screenguard-sd-notify',
+          // User-local installation (install.sh default)
+          '$homeDir/.local/opt/screenguard/screenguard-sd-notify',
+          '$homeDir/.local/bin/screenguard-sd-notify',
+          // System installation
+          '/opt/screenguard/screenguard-sd-notify',
+          '/usr/local/bin/screenguard-sd-notify',
+          '/usr/bin/screenguard-sd-notify',
+          // Repository bundle dev build
+          'build/linux/x64/release/bundle/screenguard-sd-notify',
+        ];
+        for (final c in candidates) {
+          if (File(c).existsSync()) {
+            Process.run(c, const []);
+            return;
+          }
+        }
+      } catch (_) {}
+    });
+
     // Register clean shutdown handlers
     void onShutdown() {
       unawaited(server.stop());
