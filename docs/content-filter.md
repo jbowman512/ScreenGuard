@@ -61,7 +61,7 @@ Every filter action is written to a **hash-chained, append-only** `filter_events
 - **Retention.** `block`, `list_check`, and `tamper` rows are kept for 90 days; `decommission` rows are permanent.
 - **Storage twin.** The C store worker (`src/store.c`) mirrors the table and the write path byte-for-byte — same hash — so the chain stays intact no matter which writer appends a row.
 
-The goal is not to make tampering impossible; it is to make *quiet* tampering detectable. Killing the daemon to stop the filter leaves a gap in the chain; decommissioning it the proper way leaves a permanent record.
+The goal is not to make tampering impossible; it is to make *quiet* tampering detectable. Killing the daemon to stop the filter leaves no record that the filter was stopped; decommissioning it the proper way leaves a permanent record.
 
 ## List files & distribution
 
