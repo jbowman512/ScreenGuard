@@ -53,6 +53,7 @@ TODO.md
 PLAN.md
 docs/package_repos.md
 docs/reddit_launch.md
+docs/superpowers/
 
 # Content Filter list binaries: fetched at build time from the
 # screenguard-lists data repo (tools/fetch_lists.sh). Never committed.
