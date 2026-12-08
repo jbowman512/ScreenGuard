@@ -58,3 +58,4 @@ docs/superpowers/
 # Content Filter list binaries: fetched at build time from the
 # screenguard-lists data repo (tools/fetch_lists.sh). Never committed.
 lists/*.db
+lists/CHECKSUMS
