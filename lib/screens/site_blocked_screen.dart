@@ -1,6 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:screenguard/services/lockout_window.dart';
 
+const Map<String, String> _ruleLabels = {
+  'domain_block': 'Blocked domain',
+  'pornstar_exact': 'Matched pornstar name',
+  'pornstar_fuzzy': 'Matched pornstar name (close match)',
+  'category_explicit': 'Explicit content',
+  'category_nudity_person': 'Nudity content',
+  'category_sexual_person': 'Sexual content',
+  'category_nudity_sexual': 'Sexual content',
+};
+
+String _readableRule(String rule) => _ruleLabels[rule] ?? 'Content filter';
+
 /// Kiosk overlay shown when the Content Filter blocks a site or search.
 ///
 /// Deliberately has no "add time" escape hatch and no close-app action:
@@ -63,7 +75,7 @@ class SiteBlockedScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   Chip(
                     avatar: const Icon(Icons.rule_rounded, size: 16),
-                    label: Text(rule),
+                    label: Text(_readableRule(rule)),
                     backgroundColor:
                         Theme.of(context).dividerColor.withValues(alpha: 0.08),
                   ),

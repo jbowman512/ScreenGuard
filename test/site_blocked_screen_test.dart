@@ -18,10 +18,25 @@ void main() {
     );
     expect(find.text('Site Blocked'), findsOneWidget);
     expect(find.textContaining('bad.example'), findsOneWidget);
-    expect(find.text('domain_block'), findsOneWidget);
+    expect(find.text('Blocked domain'), findsOneWidget);
     expect(find.text('Back to Dashboard'), findsOneWidget);
     // No escape hatches: no +15 min, no close app.
     expect(find.text('+15 Min'), findsNothing);
     expect(find.text('Close App'), findsNothing);
+  });
+
+  testWidgets('maps unknown rule to the Content filter fallback',
+      (tester) async {
+    final api = ScreenGuardApi.forGui();
+    await tester.pumpWidget(
+      Provider<ScreenGuardApi>.value(
+        value: api,
+        child: const MaterialApp(
+          home: SiteBlockedScreen(label: 'bad.example', rule: 'mystery'),
+        ),
+      ),
+    );
+    expect(find.text('Content filter'), findsOneWidget);
+    expect(find.text('mystery'), findsNothing);
   });
 }
