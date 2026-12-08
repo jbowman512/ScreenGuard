@@ -7,7 +7,7 @@
 # Exits non-zero on any download or checksum failure.
 set -euo pipefail
 
-BASE="${1:-https://raw.githubusercontent.com/YOUR_GITHUB_HANDLE/screenguard-lists/main}"
+BASE="${1:-https://raw.githubusercontent.com/jbowman512/screenguard-lists/main}"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/lists"
 mkdir -p "$DIR"
 
