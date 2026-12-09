@@ -29,6 +29,9 @@ need flutter; need dart; need tar
 
 CC_BIN="cc"; command -v cc >/dev/null 2>&1 || CC_BIN="gcc"
 
+echo "[tarball] fetching content filter lists..."
+bash "$REPO_ROOT/tools/fetch_lists.sh"
+
 echo "[tarball] building Flutter release bundle..."
 (cd "$REPO_ROOT" && flutter build linux --release)
 
@@ -97,7 +100,17 @@ else
   echo "[tarball] WARNING: no C compiler — skipping process killer (install gcc or clang)"
 fi
 
+echo "[tarball] compiling sd-notify watchdog helper..."
+if command -v "$CC_BIN" >/dev/null 2>&1; then
+  $CC_BIN -O2 -Wall -Wextra -std=c99 -o "$BUNDLE/screenguard-sd-notify" "$REPO_ROOT/src/sd_notify.c" \
+    && echo "[tarball] sd-notify helper compiled ($(du -h "$BUNDLE/screenguard-sd-notify" | cut -f1))" \
+    || echo "[tarball] WARNING: sd-notify helper build failed — continuing without it"
+else
+  echo "[tarball] WARNING: no C compiler — skipping screenguard-sd-notify (install gcc or clang)"
+fi
+
 echo "[tarball] staging..."
+cp -a "$REPO_ROOT/lists" "$BUNDLE/"
 cp -a "$BUNDLE/." "$STAGE/"
 cp -a "$REPO_ROOT/tools/install.sh" "$STAGE/install.sh"
 chmod +x "$STAGE/install.sh"
