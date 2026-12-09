@@ -5,6 +5,7 @@ import 'package:screenguard/api/screenguard_api.dart';
 import 'package:screenguard/api/transport.dart';
 import 'package:screenguard/services/db.dart';
 import 'package:screenguard/services/app_resolver.dart';
+import 'package:screenguard/services/filter/filter_service.dart';
 import 'package:screenguard/services/session_backend.dart';
 import 'package:screenguard/services/store_backend.dart';
 import 'package:screenguard/services/tracker.dart';
@@ -63,6 +64,18 @@ void main() async {
 
     final resolver = AppResolver();
     resolver.init();
+
+    final filterService = FilterService(db: db, resolver: resolver);
+    try {
+      filterService.init();
+    } catch (e, st) {
+      stderr.writeln('[screenguard-daemon] content filter init failed, '
+          'continuing without filter: $e');
+      stderr.writeln(st);
+    }
+    stderr.writeln('[screenguard-daemon] content filter: '
+        '${filterService.loadError ?? 'lists loaded'}');
+
     // The broker sets SCREENGUARD_SESSION_SOCKET when it supervises the C
     // session worker. Without it the tracker uses the local Dart journal, so
     // an older install keeps working unchanged.
@@ -74,12 +87,14 @@ void main() async {
       db: db,
       resolver: resolver,
       sessionMemory: sessionMemory,
+      filter: filterService,
     );
 
     // The broker's backend. The broker owns the world-facing socket, the uid
     // check, the routing table and the storage lock; this server only answers
     // on the private path inside the runtime directory.
-    final api = ScreenGuardApi.forDaemon(db: db, tracker: tracker);
+    final api =
+        ScreenGuardApi.forDaemon(db: db, tracker: tracker, filter: filterService);
     final server = DaemonServer(dispatch: api.dispatch!);
 
     // Start periodic update checks (once per day, ~5 KB network)
@@ -99,6 +114,35 @@ void main() async {
     });
     crashReporter.writeHeartbeat(); // Write initial heartbeat immediately
     crashReporter.maybeSendDailyActivePing(); // Daily active user ping if not yet recorded today
+
+    // systemd watchdog keepalive: ping every 30s so WatchdogSec=90 in the
+    // unit file restarts a wedged/killed daemon. No-op outside systemd.
+    Timer.periodic(const Duration(seconds: 30), (_) {
+      final notifySocket = Platform.environment['NOTIFY_SOCKET'];
+      if (notifySocket == null || notifySocket.isEmpty) return;
+      try {
+        final homeDir = home ?? '';
+        final candidates = [
+          // Adjacent to currently running executable
+          '${File(Platform.resolvedExecutable).parent.path}/screenguard-sd-notify',
+          // User-local installation (install.sh default)
+          '$homeDir/.local/opt/screenguard/screenguard-sd-notify',
+          '$homeDir/.local/bin/screenguard-sd-notify',
+          // System installation
+          '/opt/screenguard/screenguard-sd-notify',
+          '/usr/local/bin/screenguard-sd-notify',
+          '/usr/bin/screenguard-sd-notify',
+          // Repository bundle dev build
+          'build/linux/x64/release/bundle/screenguard-sd-notify',
+        ];
+        for (final c in candidates) {
+          if (File(c).existsSync()) {
+            Process.run(c, const []);
+            return;
+          }
+        }
+      } catch (_) {}
+    });
 
     // Register clean shutdown handlers
     void onShutdown() {

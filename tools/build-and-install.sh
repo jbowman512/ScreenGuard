@@ -61,6 +61,12 @@ log "using flutter: $FLUTTER"
 log "using dart:   $DART"
 
 # ---------------------------------------------------------------------------
+# 1b. Fetch content filter lists (gitignored; the filter is inert without them)
+# ---------------------------------------------------------------------------
+log "fetching content filter lists..."
+bash "$REPO_ROOT/tools/fetch_lists.sh"
+
+# ---------------------------------------------------------------------------
 # 2. Build Flutter GUI
 # ---------------------------------------------------------------------------
 log "building Flutter release bundle..."
@@ -188,6 +194,20 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 3j. Compile sd-notify watchdog helper (systemd WatchdogSec pings)
+# ---------------------------------------------------------------------------
+log "compiling sd-notify watchdog helper..."
+C_COMPILER="cc"
+command -v cc >/dev/null 2>&1 || C_COMPILER="gcc"
+if command -v "$C_COMPILER" >/dev/null 2>&1; then
+  $C_COMPILER -O2 -Wall -Wextra -std=c99 -o "$BUNDLE/screenguard-sd-notify" "$REPO_ROOT/src/sd_notify.c" \
+    && log "sd-notify helper compiled successfully" \
+    || log "WARNING: sd-notify helper compilation failed (systemd watchdog will not ping)"
+else
+  log "WARNING: no C compiler found — skipping screenguard-sd-notify build"
+fi
+
+# ---------------------------------------------------------------------------
 # 4. Run install.sh from inside the bundle dir
 # ---------------------------------------------------------------------------
 INSTALL_SH="$REPO_ROOT/tools/install.sh"
@@ -198,6 +218,8 @@ cp "$INSTALL_SH" "$BUNDLE/install.sh"
 chmod +x "$BUNDLE/install.sh"
 cp "$REPO_ROOT/tools/migrate.sh" "$BUNDLE/migrate.sh"
 chmod +x "$BUNDLE/migrate.sh"
+log "staging content filter lists into bundle..."
+cp -a "$REPO_ROOT/lists" "$BUNDLE/"
 
 log "handing off to install.sh..."
 echo ""

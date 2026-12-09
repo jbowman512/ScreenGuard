@@ -51,6 +51,32 @@ class StoreWriteSink implements StorageWriteSink {
   }
 
   @override
+  void recordFilterEvent(
+    String kind, {
+    String? app,
+    String? domain,
+    String? rule,
+    String? matchedTerm,
+    String? title,
+    String? detail,
+  }) {
+    try {
+      _transport.call('storage', 'recordFilterEvent', {
+        'kind': kind,
+        'app': app,
+        'domain': domain,
+        'rule': rule,
+        'matchedTerm': matchedTerm,
+        'title': title,
+        'detail': detail,
+      });
+      _noteSuccess();
+    } on TransportException catch (e) {
+      _noteFailure('recordFilterEvent($kind)', e);
+    }
+  }
+
+  @override
   int openSession({
     required String app,
     String? appName,

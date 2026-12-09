@@ -14,6 +14,9 @@ ExecStart=/usr/bin/screenguard-daemon
 TimeoutStopSec=10
 Restart=always
 RestartSec=3
+# The daemon pings every 30s (screenguard-sd-notify); a wedged or SIGKILLed
+# daemon is restarted within 90s even though Restart= does not catch SIGKILL.
+WatchdogSec=90
 
 [Install]
 WantedBy=graphical-session.target

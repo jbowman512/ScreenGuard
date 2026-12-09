@@ -9,6 +9,8 @@ import 'package:screenguard/services/backend/x11_backend.dart';
 import 'package:screenguard/services/backend/gnome_wayland_backend.dart';
 import 'package:screenguard/services/backend/cinnamon_backend.dart';
 import 'package:screenguard/services/app_resolver.dart';
+import 'package:screenguard/services/filter/filter_service.dart';
+import 'package:screenguard/services/filter/list_engine.dart';
 import 'package:screenguard/services/notification_service.dart';
 import 'package:screenguard/services/app_killer.dart';
 import 'package:screenguard/services/session_memory.dart';
@@ -19,6 +21,7 @@ import 'package:screenguard/utils/format.dart';
 class Tracker {
   final DatabaseService db;
   final AppResolver resolver;
+  final FilterService? filter;
 
   /// The reconciler is part of the daemon, so it reads policy (notification
   /// preferences) through the same dispatch table the broker reaches, never
@@ -82,6 +85,7 @@ class Tracker {
     this.idleThresholdMs = 5 * 60 * 1000,
     SessionJournal? journal,
     SessionMemoryBackend? sessionMemory,
+    this.filter,
   })  : _backend = backend,
         _memory = sessionMemory ??
             LocalSessionMemoryBackend(
@@ -455,6 +459,11 @@ class Tracker {
       _checkAppLimit(app, pid: pid, inBreak: inBreak);
       _checkFocusMode(app, activeFocus: activeFocus, pid: pid);
       _checkDailyGoal();
+    }
+    // Content filter runs on its own: a blocked title must be acted on even
+    // when the focus state is unavailable (policy worker restarting, etc.).
+    if (!isIdle) {
+      _checkContentFilter(app, title, pid: pid);
     }
     if (focus.available) _checkFocusSessionCompletion(focus.state);
   }
@@ -938,6 +947,54 @@ class Tracker {
           final args = ['--times-up=$app'];
           if (pid != null) args.add('--pid=$pid');
           Process.run(c, args);
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  final Map<String, int> _lastFilterScreenMs = {};
+
+  void _checkContentFilter(String app, String? title, {int? pid}) {
+    final f = filter;
+    if (f == null || title == null || title.isEmpty) return;
+    final result = f.evaluate(app, title);
+    if (result == null) return;
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    unawaited(_minimizeOnly());
+    if (nowMs - (_lastFilterScreenMs[app] ?? 0) > 5000) {
+      _lastFilterScreenMs[app] = nowMs;
+      _sendNotification(
+        'Site Blocked',
+        'ScreenGuard blocked '
+            '${result.matchedTerm.isEmpty ? title : result.matchedTerm}.',
+        icon: 'dialog-warning',
+        urgency: 'critical',
+        eventKey: 'content_filter',
+      );
+      _launchSiteBlockedScreen(app, result, pid);
+    }
+  }
+
+  void _launchSiteBlockedScreen(String app, FilterResult result, int? pid) {
+    try {
+      final home = Platform.environment['HOME'] ?? '';
+      final candidates = [
+        '$home/.local/opt/screenguard/screenguard',
+        '/usr/local/bin/screenguard',
+        '/usr/bin/screenguard',
+        '/opt/screenguard/screenguard',
+      ];
+      final label =
+          result.matchedTerm.isEmpty ? result.rule : result.matchedTerm;
+      for (final c in candidates) {
+        if (File(c).existsSync()) {
+          Process.run(c, [
+            '--site-blocked=$label',
+            '--filter-rule=${result.rule}',
+            '--pid=$pid',
+          ]);
           return;
         }
       }

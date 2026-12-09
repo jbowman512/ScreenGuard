@@ -40,6 +40,8 @@ contents:
     dst: /usr/bin/screenguard-watchdog
   - src: build/linux/x64/release/bundle/screenguard-notify
     dst: /usr/bin/screenguard-notify
+  - src: build/linux/x64/release/bundle/screenguard-sd-notify
+    dst: /usr/bin/screenguard-sd-notify
   - src: build/linux/x64/release/bundle/screenguard-killer
     dst: /usr/bin/screenguard-killer
   - src: build/linux/x64/release/bundle/screenguard-broker
@@ -68,6 +70,8 @@ contents:
     dst: /usr/share/gnome-shell/extensions/screenguard@screenguard.app/metadata.json
   - src: extension/extension.js
     dst: /usr/share/gnome-shell/extensions/screenguard@screenguard.app/extension.js
+  - src: lists/
+    dst: /usr/share/screenguard/lists
 
 scripts:
   postinstall: tools/enable_fedora_a11y.sh

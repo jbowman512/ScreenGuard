@@ -1,4 +1,5 @@
 import 'package:screenguard/services/db.dart';
+import 'package:screenguard/services/filter/filter_service.dart';
 import 'package:screenguard/services/tracker.dart';
 
 /// A request that cannot be served. The message is the wire-level reason.
@@ -49,11 +50,13 @@ class ScreenGuardDispatch {
   ScreenGuardDispatch({
     required this.db,
     this.tracker,
+    this.filter,
     this.allowStorage = true,
   });
 
   final DatabaseService db;
   final Tracker? tracker;
+  final FilterService? filter;
 
   /// Structural guard for the in-process fallback: usage and policy are
   /// readable/editable, storage is not.
@@ -283,6 +286,17 @@ class ScreenGuardDispatch {
       case 'setOvertimeMilestoneIndex':
         db.setOvertimeMilestoneIndex(_rs(args, 'dateKey'), _ri(args, 'index'));
         return null;
+      case 'isFilterEnabled':
+        return db.isFilterEnabled();
+      case 'setFilterEnabled':
+        db.setFilterEnabled(_rb(args, 'enabled'));
+        return null;
+      case 'getFilterStatus':
+        return filter?.status() ??
+            {'enabled': db.isFilterEnabled(), 'loaded': false};
+      case 'decommissionFilter':
+        db.decommissionFilter();
+        return null;
     }
     throw const DispatchException('unknown-method');
   }
@@ -337,6 +351,15 @@ class ScreenGuardDispatch {
         db.recordEvent(_rs(args, 'kind'),
             at: _ni(args['at']),
             app: _ns(args['app']),
+            detail: _ns(args['detail']));
+        return null;
+      case 'recordFilterEvent':
+        db.recordFilterEvent(_rs(args, 'kind'),
+            app: _ns(args['app']),
+            domain: _ns(args['domain']),
+            rule: _ns(args['rule']),
+            matchedTerm: _ns(args['matchedTerm']),
+            title: _ns(args['title']),
             detail: _ns(args['detail']));
         return null;
       case 'openSession':

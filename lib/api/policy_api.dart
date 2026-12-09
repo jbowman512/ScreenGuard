@@ -189,4 +189,21 @@ class PolicyApi {
   /// Mirrors `DatabaseService.setOvertimeMilestoneIndex`.
   void setOvertimeMilestoneIndex(String dateKey, int index) =>
       _t.call('policy', 'setOvertimeMilestoneIndex', {'dateKey': dateKey, 'index': index});
+
+  /// Mirrors `DatabaseService.isFilterEnabled`.
+  bool isFilterEnabled() =>
+      _t.call('policy', 'isFilterEnabled', const {}) as bool;
+
+  /// Mirrors `DatabaseService.setFilterEnabled`.
+  void setFilterEnabled(bool enabled) =>
+      _t.call('policy', 'setFilterEnabled', {'enabled': enabled});
+
+  /// Filter list status (counts, built_at, checksums). Daemon-only data;
+  /// reports `loaded: false` when no broker/daemon is available.
+  Map<String, dynamic> getFilterStatus() =>
+      _t.call('policy', 'getFilterStatus', const {}) as Map<String, dynamic>;
+
+  /// Decommission the filter on this machine (disables + permanent log row).
+  void decommissionFilter() =>
+      _t.call('policy', 'decommissionFilter', const {});
 }
