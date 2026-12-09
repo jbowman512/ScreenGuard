@@ -69,6 +69,21 @@ void main() {
     expect(r!.rule, 'pornstar_exact');
   });
 
+  test('consecutive blocked ticks record one row; clean title resets', () {
+    db.setFilterEnabled(true);
+    for (var i = 0; i < 5; i++) {
+      expect(svc.evaluate('firefox', 'Welcome — bad.example'), isNotNull);
+    }
+    var blocks = db.filterEvents().where((e) => e['kind'] == 'block');
+    expect(blocks, hasLength(1));
+    // A clean title resets the dedup key.
+    expect(svc.evaluate('firefox', 'Weekly Report — Mozilla Firefox'), isNull);
+    // Re-blocking records again.
+    expect(svc.evaluate('firefox', 'Welcome — bad.example'), isNotNull);
+    blocks = db.filterEvents().where((e) => e['kind'] == 'block');
+    expect(blocks, hasLength(2));
+  });
+
   test('non-browser app never blocks', () {
     db.setFilterEnabled(true);
     expect(svc.evaluate('code', 'bad.example page'), isNull);

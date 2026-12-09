@@ -31,6 +31,7 @@ class FilterService {
   final TitleParser _parser = const TitleParser();
   FilterState? _state;
   String? _loadError;
+  String? _lastBlockKey;
   final Map<String, String> _checksums = {};
   int _lastVerifyMs = 0;
   bool _chainOk = true;
@@ -159,14 +160,21 @@ class FilterService {
       query: parsed.query,
       titleText: parsed.titleText,
     );
-    if (!result.blocked) return null;
+    if (!result.blocked) {
+      _lastBlockKey = null;
+      return null;
+    }
 
-    db.recordFilterEvent('block',
-        app: app,
-        domain: parsed.domain,
-        rule: result.rule,
-        matchedTerm: result.matchedTerm,
-        title: title);
+    final key = '$app|${result.rule}|${result.matchedTerm}';
+    if (_lastBlockKey != key) {
+      db.recordFilterEvent('block',
+          app: app,
+          domain: parsed.domain,
+          rule: result.rule,
+          matchedTerm: result.matchedTerm,
+          title: title);
+      _lastBlockKey = key;
+    }
     return result;
   }
 
