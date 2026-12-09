@@ -1,8 +1,9 @@
 /// Hash chain over the `filter_events` table.
 ///
 /// Each row carries the previous row's hash; a verifier walking the table
-/// fails on any gap, edit, or deletion. This is the tamper-evidence core of
-/// the Content Filter: quiet tampering with history is detectable.
+/// detects edits and non-head deletions or reorderings of retained rows.
+/// Anchoring at the oldest retained row, head-truncation and a full wipe
+/// are not detectable (prune-safety); quiet tampering with history is.
 library;
 
 import 'dart:convert';

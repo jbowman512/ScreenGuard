@@ -167,4 +167,51 @@ void main() {
     expect(bad.evaluate('firefox', 'x'), isNull);
     expect(bad.status()['loaded'], isFalse);
   });
+
+  test('populated /usr/local/opt/screenguard/lists loads without explicit listsDir',
+      () {
+    // The --system install prefix. Requires write access to /usr/local;
+    // skip (not fail) where that is not possible.
+    const dir = '/usr/local/opt/screenguard/lists';
+    final d = Directory(dir);
+    if (d.existsSync()) {
+      markTestSkipped('$dir already exists (real install); not clobbering');
+      return;
+    }
+    try {
+      d.createSync(recursive: true);
+    } catch (_) {
+      markTestSkipped('$dir is not creatable in this environment');
+      return;
+    }
+    try {
+      File('$dir/categories.json').writeAsStringSync(
+          '{"EXPLICIT":["porn"],"NUDITY":["naked"],"PERSON":["girl"],"SEXUAL_INTENT":["sexy"]}');
+      File('$dir/whitelist.txt').writeAsStringSync('nakedeye\n');
+      final p = sqlite3.open('$dir/pornstars.db');
+      p.execute(
+          'CREATE TABLE pornstars (name TEXT NOT NULL PRIMARY KEY) WITHOUT ROWID');
+      p.execute("INSERT INTO pornstars VALUES ('rileyreid')");
+      p.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)');
+      p.execute("INSERT INTO meta VALUES ('built_at', '2026-12-06T00:00:00Z')");
+      p.dispose();
+      final dom = sqlite3.open('$dir/domains.db');
+      dom.execute(
+          'CREATE TABLE domains (domain TEXT NOT NULL PRIMARY KEY) WITHOUT ROWID');
+      dom.execute("INSERT INTO domains VALUES ('bad.example')");
+      dom.execute('CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)');
+      dom.execute("INSERT INTO meta VALUES ('built_at', '2026-12-06T00:00:00Z')");
+      dom.dispose();
+
+      final bare = FilterService(db: db, resolver: AppResolver());
+      bare.init();
+      expect(bare.loadError, isNull);
+      expect(bare.status()['loaded'], isTrue);
+      expect(bare.status()['domainCount'], 1);
+    } finally {
+      try {
+        d.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+  });
 }

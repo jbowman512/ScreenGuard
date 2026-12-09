@@ -72,6 +72,7 @@ class FilterService {
     final home = Platform.environment['HOME'] ?? '';
     return [
       '/usr/share/screenguard/lists',
+      '/usr/local/opt/screenguard/lists',
       '$home/.local/opt/screenguard/lists',
       'lists',
     ];

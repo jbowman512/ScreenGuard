@@ -47,7 +47,7 @@ The overlay has **no "add time" escape hatch** and no close-app action. The only
 
 ## Tamper-evident history
 
-Every filter action is written to a **hash-chained, append-only** `filter_events` table in the local database. Each row carries the SHA-256 hash of the previous row (the first row chains from a fixed genesis value). Because verification anchors at the oldest retained row, the chain detects edits to, and deletions or reordering of, any retained row after the head — but not head-truncation (deleting the oldest rows) or a full wipe of the table. That is the inherent trade-off of keeping the chain intact across log pruning.
+Every filter action is written to a **hash-chained, append-only** `filter_events` table in the local database. Each row carries the SHA-256 hash of the previous row (the first row chains from a fixed genesis value). Because verification anchors at the oldest retained row, the chain detects edits to any retained row, and deletions or reordering of any row after the head — but not head-truncation (deleting the oldest rows) or a full wipe of the table. That is the inherent trade-off of keeping the chain intact across log pruning.
 
 | Kind | Meaning |
 | --- | --- |
